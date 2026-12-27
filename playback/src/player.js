@@ -3,52 +3,24 @@
   const $ = id => document.getElementById(id);
   const C = window.SolarClock, ctx=$('film').getContext('2d',{alpha:false});
   const music=$('music'), chapters=$('chapters');
-  const pics=[],settings={label:placeLabel,needle:false};
+  const pics=[],settings={label:SolarLayout.label,needle:false};
   const arm=$('hand');
   const layer=$('labels');
-  const words=Array.from({length:12},()=>layer.appendChild(document.createElement('span')));
-  let displayScale=1;
-  function placeLabel(k,name,x,y,light){
-    const word=words[k];
-    if(word.textContent===name && word.light===light && word.scale===displayScale)return;
-    if(word.textContent!==name)word.textContent=name;
-    word.light=light;word.scale=displayScale;
-    word.classList.toggle('lit',light>.35);
-    const style=word.style;
-    style.left='calc(50% + '+(x*displayScale)+'px)';
-    style.top='calc(50% + '+(y*displayScale)+'px)';
-    style.fontSize=(23+10*light)*displayScale+'px';
-    style.opacity=.405+.595*light;
-  }
-  // All HD frames are available for immediate seeks. On larger displays
-  // decode just the current neighborhood at 4K, including the outgoing shot.
-  const hd=[],pending=new Map(),failed=new Set();
+  // Keep a seekable base for all 24 scenes. Phones use the small previews,
+  // with only the current neighborhood decoded at full HD.
+  const base=[],pending=new Map(),failed=new Set();
+  const pad=n=>String(n).padStart(2,'0');
+  const saveData=!!navigator.connection?.saveData;
+  const lightStart=saveData || matchMedia('(pointer:coarse)').matches ||
+    ['slow-2g','2g'].includes(navigator.connection?.effectiveType);
+  const scene=(dir,i)=>'../assets/'+dir+'/'+pad(i+1)+'.webp';
   let wanted=[],anchor=-2;
-  // Avoid parsing multi-megabyte data URLs on the animation thread at a cut.
-  // Keep encoded bytes for later loops while decoded bitmaps rotate out.
-  const embedded=new Map();
-  async function detailBitmap(key){
-    const block=$(key);
-    if(block && typeof createImageBitmap==='function' && Uint8Array.fromBase64){
-      if(!embedded.has(key)){
-        const data=block.textContent;
-        const bytes=Uint8Array.fromBase64(data.slice(data.indexOf(',')+1));
-        embedded.set(key,new Blob([bytes],{type:'image/webp'}));
-        block.textContent='';
-      }
-      return createImageBitmap(embedded.get(key));
-    }
-    const img=await load(key);
-    await img.decode?.().catch(()=>{});
-    return bitmapOf(img);
-  }
   async function loadDetail(i){
-    const key='../assets/scenes-4k/'+pad(i+1)+'.webp';
     try{
-      const bitmap=await detailBitmap(key);
+      const bitmap=await loadBitmap(scene(lightStart?'scenes':'scenes-4k',i));
       if(!wanted.includes(i)){bitmap.close?.();return}
       pics[i]=bitmap;
-      if(ready&&!playing)C.draw(ctx,pics,frame,settings);
+      if(ready&&!playing)draw(frame);
     }catch{
       // A missing optional high-resolution file must not interrupt playback.
       failed.add(i);
@@ -57,24 +29,24 @@
   function fill(){
     for(const i of wanted){
       if(pending.size>=2)break;
-      if(pics[i]!==hd[i]||pending.has(i)||failed.has(i))continue;
+      if(pics[i]!==base[i]||pending.has(i)||failed.has(i))continue;
       pending.set(i,loadDetail(i).finally(()=>{pending.delete(i);fill()}));
     }
   }
   function prepare(f){
-    const i=ctx.canvas.width>C.width ? C.locate(f) : -1;
+    const i=!saveData&&(lightStart||ctx.canvas.width>C.width) ? C.locate(f) : -1;
     if(i===anchor)return;
     anchor=i;
-    const count=hd.length;
+    const count=base.length;
     const next=i<0 ? [] : [0,1,2,-1].map(d=>(i+d+count)%count);
     for(const j of wanted){
-      if(!next.includes(j)&&pics[j]!==hd[j]){
+      if(!next.includes(j)&&pics[j]!==base[j]){
         pics[j].close?.();
-        pics[j]=hd[j];
+        pics[j]=base[j];
       }
     }
     wanted=next;
-    if(ready && playing && pics[i]!==hd[i]){
+    if(ready && playing && pics[i]!==base[i]){
       // The next two shots are already available at the cut. Schedule new
       // prefetch work just after the hand-off, outside this animation frame.
       setTimeout(fill,95);
@@ -98,18 +70,10 @@
   const speeds=[1,.5,.25], entries=[];
   let frame=0, playing=false, ready=false, loop=true, speed=1, frameAtStart=0, started=0,usingAudio=false;
   let lastTerm=-1, showTimer, dragPlay=false, resumeAfterMenu=false, ticket=0, raf=0;
-  const pad=n=>String(n).padStart(2,'0');
   const timestamp=f=>(f/C.fps).toFixed(2).padStart(5,'0');
-  // Scale the dial and the HTML labels for high-DPI displays. The image
-  // stays in its original aspect ratio and the crop is a CSS viewport only.
-  function fit(){
-    const film=ctx.canvas, ratio=window.devicePixelRatio||1;
-    const cropped=matchMedia('(max-aspect-ratio: 4/3)').matches;
-    const height=cropped?film.clientHeight:Math.min(film.clientHeight,film.clientWidth*9/16);
-    const units=Math.max(120,Math.min(240,Math.ceil(height*ratio/9)));
-    const rect=film.getBoundingClientRect();
-    displayScale=(cropped?Math.max:Math.min)(rect.width/C.width,rect.height/C.height);
-    arm.style.setProperty('--hand-length',349*displayScale+'px');arm.style.setProperty('--hand-width',Math.max(.7,1.15*displayScale)+'px');
+  function fit({units}){
+    const film=ctx.canvas;
+    units=lightStart?Math.min(120,units):Math.max(120,units);
     if(film.width!==units*16){
       film.width=units*16;film.height=units*9;
     }
@@ -137,7 +101,6 @@
     if(force||handMotion.playState!=='running'||Math.abs((handMotion.currentTime??0)-time)>45)handMotion.currentTime=time;
     if(handMotion.playState!=='running'&&s.f<C.count-1)handMotion.play();
   }
-  window.addEventListener('resize',fit);
   function draw(f){
     frame=Math.min(C.count-1,Math.max(0,f));
     prepare(frame);
@@ -266,9 +229,12 @@
     music.playbackRate=speed;resetOrigin();alignHand(C.state(frame),true);mediaIcons();wake();
   };
   $('expand').onclick=async()=>{
-    if(document.fullscreenElement)await document.exitFullscreen();
-    else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+    }catch{wake()}
   };
+  $('expand').hidden=!document.fullscreenEnabled;
   document.addEventListener('fullscreenchange',()=>{
     icon('expand',document.fullscreenElement?'shrink':'expand');
     $('expand').setAttribute('aria-label',document.fullscreenElement?'退出全屏':'全屏');wake();
@@ -306,29 +272,31 @@
     img.decoding='async';
     img.onload=()=>{img.onload=img.onerror=null;resolve(img)};
     img.onerror=()=>reject(new Error(url));
-    img.src=$(url)?.textContent||url;
+    img.src=url;
   });
-  async function bitmapOf(img){
+  async function loadBitmap(url){
+    const img=await load(url);
+    await img.decode?.().catch(()=>{});
     if(typeof createImageBitmap==='function'){
       try{return await createImageBitmap(img)}catch{/* DOM image works as well. */}
     }
     return img;
   }
   async function init(){
-    fit();
+    await SolarLayout.observe(ctx.canvas,fit);
     let completed=0;
     const font=document.fonts.load('500 23px DialSong',C.names.join('')).catch(()=>{});
     const images=C.names.map(async(_,i)=>{
-      const img=await load('../assets/scenes/'+pad(i+1)+'.webp');
-      await img.decode?.().catch(()=>{});
+      const bitmap=await loadBitmap(scene(lightStart?'scenes-preview':'scenes',i))
+        .catch(()=>loadBitmap(scene(lightStart?'scenes':'scenes-preview',i)));
       $('loading').style.setProperty('--progress',100*(++completed)/C.names.length+'%');
-      return bitmapOf(img);
+      return bitmap;
     });
     const [, ...pictures]=await Promise.all([font,...images]);
-    hd.push(...pictures);
+    base.push(...pictures);
     pics.push(...pictures);
     prepare(0);
-    if(pending.has(0))await pending.get(0);
+    if(!lightStart&&pending.has(0))await pending.get(0);
     // Prime the canvas while the opaque loading screen is visible. Each
     // pre-roll frame exercises a different blend, scale or glyph opacity.
     for(const at of [610.5,62,31,32,17,6]){

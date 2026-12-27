@@ -154,11 +154,6 @@
     g.save();g.scale(zoomFor(i,t),zoomFor(i,t));
     g.globalAlpha=opacity;nature(g,i,phase,t);g.restore();
   }
-  function landscape(g,img,i,t,opacity){
-    g.save();g.scale(zoomFor(i,t),zoomFor(i,t));g.globalAlpha=opacity;
-    g.drawImage(img,-width/2,-height/2,width,height);g.restore();
-    atmosphere(g,i,t,opacity);
-  }
   function air(g,from,next,cross,t){
     g.save();g.setTransform(g.canvas.width/width,0,0,g.canvas.height/height,0,0);
     g.clearRect(0,0,width,height);g.translate(width/2,height/2);
@@ -166,21 +161,14 @@
     if(cross>0)atmosphere(g,next,t,cross);
     g.restore();
   }
-  function draw(g,imgA,imgB,from,next,direction,progress,t,label,speed=0,composite){
-    const moving=direction!==0;
+  function drawDial(g,from,next,progress,label,speed){
+    const moving=from!==next;
     const light=moving?smooth(.38,.82,progress):1;
-    const hand=from+direction*progress;
-    const cross=moving?smooth(.28,.78,progress):1;
-    const s={from,next,moving,progress,light,hand,speed,ink:1,label};
+    const s={from,next,moving,progress,light,speed,ink:1,label};
     g.save();g.setTransform(g.canvas.width/width,0,0,g.canvas.height/height,0,0);
     g.globalCompositeOperation='source-over';g.globalAlpha=1;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
     g.clearRect(0,0,width,height);g.translate(width/2,height/2);
-    if(composite)composite(imgA,imgB,from,next,cross,t);
-    else{
-      if(cross<1)landscape(g,imgA,from,t,1);
-      if(cross>0)landscape(g,imgB,next,t,cross);
-    }
     drawLabels(g,s);centrePin(g,s);g.restore();
   }
-  window.SolarClock={width,height,names,draw,zoomFor,air};
+  window.SolarClock={width,height,names,drawDial,zoomFor,air};
 })();

@@ -2,11 +2,11 @@
   'use strict';
   const C = SolarClock, canvas = document.querySelector('#dial'), ctx = canvas.getContext('2d');
   const arm=document.querySelector('#hand'),plates=document.querySelector('#plates'),ambient=document.querySelector('#ambient'),weather=document.querySelector('#weather'),airContext=weather.getContext('2d');
-  const layer = document.querySelector('#labels'), loading = document.querySelector('#loading'), live = document.querySelector('#announcement');
-  const words = Array.from({length:12}, () => layer.appendChild(document.createElement('span')));
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)'), crop = matchMedia('(max-aspect-ratio:4/3)');
+  const loading = document.querySelector('#loading'), live = document.querySelector('#announcement');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const wrap = x => ((x % C.names.length) + C.names.length) % C.names.length;
-  let scale = 1, level = 'scenes', hand = 0, wanted = 0, speed = 0, raf = 0, last = 0, lastPaint = 0, lifeTime = 0, ready = false;
+  let scale = 1, level = 'scenes', hand = 0, wanted = 0, speed = 0, raf = 0, last = 0, lastPaint = -Infinity, lifeTime = 0, ready = false;
+  let drawnHand = null;
   // The current preview has its own lane; a slow HD/4K download never owns it.
   // Use native Image URLs (also work under file://) and the normal HTTP cache.
   const PREVIEW='scenes-preview',HD='scenes',UHD='scenes-4k';
@@ -22,8 +22,9 @@
   function begin(i,l,priority){
     const k=key(i,l);
     if(cache.has(k)||pending.has(k)||failed.has(k))return false;
-    const img=new Image();img.decoding='async';img.fetchPriority=priority;pending.set(k,img);
+    const img=new Image();img.alt='';img.decoding='async';img.fetchPriority=priority;pending.set(k,img);
     function finish(ok){
+      img.onload=img.onerror=null;
       pending.delete(k);
       if(ok){cache.set(k,img);if(l!==PREVIEW)seenFull.add(k);}else failed.add(k);
       maybeReady();refreshCache();if(ready)advance();schedule();
@@ -43,8 +44,8 @@
   function refreshCache(){
     const current=wrap(Math.round(hand)),target=wrap(wanted),path=pathAhead();
     const requested=[...new Set([current,...path,target])];
-    const ahead=firstPaint&&!slowNetwork()?wrap(wanted+direction):null;
-    const previews=ahead===null?requested:[...new Set([...requested,ahead])];
+    const ahead=firstPaint&&!document.hidden&&!slowNetwork()?wrap(wanted+direction):null;
+    const previews=ahead===null?requested:[...new Set([...requested,ahead,wrap(wanted-direction)])];
     const keep=new Set([...previews,wrap(Math.floor(hand)),wrap(Math.ceil(hand)),wrap(Math.round(hand)-direction),wrap(wanted-direction)]);
     // Retain at most a small recent neighborhood of decoded full-size images.
     // A long series of impatient inputs needs intermediate previews, not 24 originals.
@@ -81,13 +82,13 @@
     }
     // Wait until the user has actually seen and settled on this term. Do not
     // download a full original for every fleeting stop during a key repeat.
-    const stable=firstPaint&&hand===wanted&&!plan;
+    const stable=firstPaint&&hand===wanted&&!plan&&!document.hidden;
     const tag=stable?key(target,level):'';
     if(tag!==qualityKey){
       clearTimeout(qualityTimer);qualityKey=tag;qualityAllowed=false;
       if(stable)qualityTimer=setTimeout(()=>{qualityAllowed=true;refreshCache();},180);
     }
-    if(stable&&qualityAllowed&&!heavyBusy&&!restoreBusy&&!(level===HD&&cache.has(key(target,UHD)))){
+    if(stable&&qualityAllowed&&!heavyBusy&&!restoreBusy&&!navigator.connection?.saveData&&!(level===HD&&cache.has(key(target,UHD)))){
       const l=level===UHD&&failed.has(key(target,UHD))?HD:level;
       begin(target,l,'auto');
     }
@@ -109,32 +110,20 @@
     if(reachable!==hand&&reachable!==motionGoal)steer(reachable);
     else if(!step&&motionGoal!==wanted)steer(wanted);
   }
-  function fit(){
-    const b=canvas.getBoundingClientRect(), ratio=window.devicePixelRatio||1;
-    scale=(crop.matches?Math.max:Math.min)(b.width/C.width,b.height/C.height);
-    const units=Math.min(240,Math.max(1,Math.ceil(scale*ratio*C.height/9)));
+  function fit({box:b,view,scale:nextScale,units,use4K}){
+    scale=nextScale;
+    drawnHand=null;lastPaint=-Infinity;
     if(canvas.width!==units*16){canvas.width=units*16;canvas.height=units*9;}
     // Weather is a sparse, soft light layer; it does not need full 4K fill.
     const softWidth=Math.min(canvas.width,1280);
-    weather.width=softWidth;weather.height=Math.round(softWidth*9/16);lastAir=-Infinity;
+    if(weather.width!==softWidth){weather.width=softWidth;weather.height=Math.round(softWidth*9/16);}
+    lastAir=-Infinity;
     const ix=Math.max(0,(b.width-C.width*scale)/2),iy=Math.max(0,(b.height-C.height*scale)/2);
     plates.style.clipPath='inset('+iy+'px '+ix+'px '+iy+'px '+ix+'px)';
-    configureAmbient(b,ix,iy);
+    configureAmbient(b,view,ix,iy);
     for(const img of plates.children){img.style.width=(C.width*scale)+'px';img.style.height=(C.height*scale)+'px';}
-    arm.style.setProperty('--hand-length',349*scale+'px');arm.style.setProperty('--hand-width',Math.max(.7,1.15*scale)+'px');
-    const visibleWidth=Math.min(b.width,C.width*scale), visibleHeight=Math.min(b.height,C.height*scale);
-    const compactTouch=matchMedia('(pointer:coarse)').matches&&Math.min(visibleWidth,visibleHeight)<600;
-    level=!compactTouch&&visibleWidth>=900&&visibleWidth*ratio>2304&&canvas.width>C.width?UHD:HD;
+    level=use4K?UHD:HD;
     refreshCache(); schedule();
-  }
-  function label(k,name,x,y,light){
-    const w=words[k];
-    if(w.textContent===name && w._scale===scale && w._light===light)return;
-    w._scale=scale;w._light=light;
-    if(w.textContent!==name)w.textContent=name;
-    w.style.left='calc(50% + '+x*scale+'px)'; w.style.top='calc(50% + '+y*scale+'px)';
-    w.style.fontSize=(23+10*light)*scale+'px'; w.style.opacity=.405+.595*light;
-    w.classList.toggle('lit',light>.35);
   }
   function announce(pos){
     const i=wrap(pos);
@@ -142,8 +131,7 @@
   }
   function showHint(){document.body.classList.add('guide');setTimeout(()=>document.body.classList.remove('guide'),4800);}
   function schedule(){if(!raf && !document.hidden)raf=requestAnimationFrame(tick);}
-  // Separate 480×270 source photographs provide the backdrop. The
-  // foreground always uses the original HD/4K plates, at its original scale.
+  // Keep the blurred backdrop independent from the sharp foreground.
   let fillAmbient=false,ambientA=null,ambientB=null,ambientCross=1;
   const ambientCache=new Map();
   function maybeReady(){
@@ -151,31 +139,31 @@
     ready=true;loading.hidden=true;announce(0);showHint();
   }
   function requestAmbient(name){
-    if(ambientCache.has(name))return ambientCache.get(name);
+    if(ambientCache.has(name)){
+      const cached=ambientCache.get(name);
+      ambientCache.delete(name);ambientCache.set(name,cached);
+      return cached;
+    }
     const img=new Image();img.decoding='async';img.alt='';img.draggable=false;
-    img.dataset.scene=name;img.style.opacity='0';ambientCache.set(name,img);
+    img.style.opacity='0';ambientCache.set(name,img);
+    if(ambientCache.size>5)ambientCache.delete(ambientCache.keys().next().value);
     img.onload=async()=>{
       try{await img.decode();}catch{/* Native load succeeded. */}
       if(!fillAmbient||ambientCache.get(name)!==img)return;
-      img.dataset.ready='1';maybeReady();
+      img.dataset.ready='1';
       if(plateA)showAmbient(plateA,plateB,ambientCross);schedule();
-    };
-    img.onerror=()=>{
-      if(ambientCache.get(name)!==img)return;
-      img.dataset.failed='1';maybeReady();schedule();
     };
     img.src='assets/scenes-blur/'+name;return img;
   }
-  function configureAmbient(b,ix,iy){
-    const view=ambient.parentElement.getBoundingClientRect();
+  function configureAmbient(b,view,ix,iy){
     const gapX=Math.max(0,b.left-view.left+ix,view.right-b.right+ix);
     const gapY=Math.max(0,b.top-view.top+iy,view.bottom-b.bottom+iy);
     const enabled=gapX>1||gapY>1;
     if(!enabled){
       if(fillAmbient){ambient.hidden=true;ambient.replaceChildren();ambientCache.clear();ambientA=ambientB=null;}
       fillAmbient=false;
-      plates.style.removeProperty('mask-image');plates.style.removeProperty('mask-composite');
-      maybeReady();return;
+      plates.style.removeProperty('mask-image');plates.style.removeProperty('-webkit-mask-image');
+      return;
     }
     // Blend only the true contact edges between the sharp photo and its
     // independent full-screen low-resolution counterpart. A smoothstep
@@ -194,8 +182,7 @@
     }
     if(gapX>1)masks.push(edgeMask('right',b.width,ix,gapX));
     if(gapY>1)masks.push(edgeMask('bottom',b.height,iy,gapY));
-    plates.style.maskImage=masks.join(',');
-    plates.style.maskComposite='intersect';
+    plates.style.webkitMaskImage=plates.style.maskImage=masks.join(',');
     fillAmbient=true;ambient.hidden=false;
     requestAmbient(String(wrap(Math.floor(hand))+1).padStart(2,'0')+'.webp');
     if(plateA)showAmbient(plateA,plateB,ambientCross);
@@ -240,7 +227,8 @@
   }
   function composite(imgA,imgB,from,to,cross,time){
     const incoming=imgA===imgB?null:imgB;
-    if(plateA!==imgA||plateB!==incoming){
+    const changed=plateA!==imgA||plateB!==incoming;
+    if(changed){
       const old=[plateA,plateB];plateA=imgA;plateB=incoming;
       for(const img of old){if(img&&img!==imgA&&img!==incoming){img.style.opacity=0;img.style.zIndex=0;retire(img);}}
       primePlate(plateA);if(plateB)primePlate(plateB);
@@ -253,7 +241,10 @@
       img.style.transform='translate(-50%,-50%) scale('+C.zoomFor(i,time)+')';
     }
     show(plateA,from,plateB?1-cross:1);show(plateB,to,cross);
-    ambientCross=plateB?cross:1;showAmbient(plateA,plateB,ambientCross);
+    if(changed||plateB){
+      ambientCross=plateB?cross:1;
+      showAmbient(plateA,plateB,ambientCross);
+    }
     const now=performance.now();
     if(now-lastAir>=1000/30){C.air(airContext,from,to,cross,time);lastAir=now;}
   }
@@ -275,8 +266,9 @@
   function sampleMotion(){
     if(!plan)return;
     const t=Math.max(0,animation?.currentTime??(performance.now()-startedAt));
-    if(t>=plan.at(-1).t){
-      const end=plan.at(-1);Object.assign(arm.style,frameStyle(end));
+    const end=plan[plan.length-1];
+    if(t>=end.t){
+      Object.assign(arm.style,frameStyle(end));
       animation?.cancel();animation=null;plan=null;syncHand(end);return;
     }
     const n=Math.min(plan.length-2,Math.floor(t/12)),x=plan[n],y=plan[n+1];
@@ -303,7 +295,7 @@
     plan=points;startedAt=performance.now();
     Object.assign(arm.style,frameStyle(points[0]));
     if(arm.animate){
-      const duration=points.at(-1).t;
+      const duration=points[points.length-1].t;
       animation=arm.animate(points.map(point=>({...frameStyle(point),offset:point.t/duration})),{duration,easing:'linear',fill:'both'});
     }
     schedule();
@@ -323,7 +315,15 @@
     const picA=picture(a),picB=picture(b);
     const changed=was!==hand,paintInterval=(moving||traveling?1000/60:1000/24)-1;
     if(picA&&picB&&((changed&&!moving)||now-lastPaint>=paintInterval||reduced.matches)){
-      C.draw(ctx,picA,picB,a,b,moving?1:0,moving?progress:1,lifeTime,label,speed,composite);lastPaint=now;
+      // The dial is static at rest. Keep the breathing photograph and
+      // local effects alive without clearing a full high-DPI canvas.
+      const cross=moving?smooth01((progress-.28)/.5):1;
+      composite(picA,picB,a,b,cross,lifeTime);
+      if(moving||drawnHand!==hand){
+        C.drawDial(ctx,a,b,progress,SolarLayout.label,speed);
+        drawnHand=hand;
+      }
+      lastPaint=now;
       if(!firstPaint){firstPaint=true;requestAnimationFrame(refreshCache);}
     }
     if(plan||!reduced.matches)schedule(); else last=0;
@@ -358,8 +358,14 @@
     const dx=e.clientX-touch.x,dy=e.clientY-touch.y;touch=null;
     if(Math.abs(dx)>=44&&Math.abs(dx)>1.4*Math.abs(dy))move(dx<0?1:-1,e);
   });
-  document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;switchSound.pause();}else schedule();});
-  window.addEventListener('resize',fit); reduced.addEventListener('change',()=>{last=0;lastPaint=-Infinity;steer(motionGoal);});
+  document.addEventListener('visibilitychange',()=>{
+    last=0;
+    if(document.hidden){cancelAnimationFrame(raf);raf=0;switchSound.pause();}
+    else schedule();
+    if(ready)refreshCache();
+  });
+  reduced.addEventListener('change',()=>{last=0;lastPaint=-Infinity;steer(motionGoal);});
   Object.assign(arm.style,frameStyle({p:0,v:0}));
-  if(ctx)fit(); else loading.textContent='当前浏览器未提供 Canvas 2D，请换用现代浏览器。';
+  if(ctx&&airContext)SolarLayout.observe(canvas,fit);
+  else loading.textContent='当前浏览器未提供 Canvas 2D，请换用现代浏览器。';
 })();
