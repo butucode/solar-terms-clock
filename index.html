@@ -6,8 +6,9 @@
 <script defer src="src/clock.js"></script><script defer src="src/main.js"></script>
 </head><body>
 <main id="theatre" aria-label="二十四节气互动钟" aria-describedby="hint">
+<div id="ambient" aria-hidden="true" hidden></div><div id="plates" aria-hidden="true"></div><canvas id="weather" aria-hidden="true" width="1920" height="1080"></canvas>
 <canvas id="dial" role="img" width="1920" height="1080" aria-label="二十四节气 · 立春"></canvas>
-<div id="labels" aria-hidden="true"></div>
+<div id="hand" aria-hidden="true"><i></i></div><div id="labels" aria-hidden="true"></div>
 <p id="hint"><span class="keyboard">← &nbsp; 左右键切换节气 &nbsp; →</span><span class="touch">左右轻扫，切换节气</span></p>
 <p id="announcement" class="sr" role="status"></p><p id="loading" role="status">立春 · 正在载入</p>
 </main><noscript>请开启 JavaScript 以查看节气钟。</noscript>

@@ -41,7 +41,7 @@
     g.globalAlpha=s.ink;
     g.strokeStyle='rgba(226,228,224,0.094)';
     g.lineWidth=.98;g.beginPath();g.arc(0,0,350,0,tau);g.stroke();
-    const set=(s.light>.6?s.next:s.from)>=12?12:0;
+    const set=(s.progress>=.5?s.next:s.from)>=12?12:0;
     for(let k=0;k<12;k++){
       const a=k*step;
       let emphasis=0, label=names[set+k];
@@ -49,7 +49,7 @@
         emphasis=s.light;
         if(s.light>.25)label=names[s.next];
       }else if(s.moving && k===s.from%12){
-        emphasis=1-smooth(-3.08,-1.65,s.d);if(emphasis>.25)label=names[s.from];
+        emphasis=1-smooth(.18,.62,s.progress);if(emphasis>.25)label=names[s.from];
       }
       const [x,y]=point(a,mix(393,388.8,emphasis));
       tick(g,a,349,k%3===0?364:360,.28+emphasis*.68,1+emphasis*.84);
@@ -76,59 +76,11 @@
     }
     g.restore();
   }
-  function sweep(g,s) {
-    const unit=s.hand*step;
-    const energy=smooth(-3.25,-1.6,s.d)*(1-smooth(-.6,3.55,s.d));
+  // The shaft is a single composited DOM hand. Canvas draws its centre pin only.
+  function centrePin(g,s) {
+    const energy=Math.min(1,Math.abs(s.speed)*.36);
     g.save();
-    g.globalAlpha=s.ink;
-    g.lineCap='round';
-    // Each streak remembers an earlier angular position, not the last
-    // browser draw. The tail has the same silhouette at 30, 60 and 120 Hz.
-    if(s.moving && s.d>-3.3 && s.d<8.1){
-      const a0=s.from*step, delta=s.direction*step;
-      const start=a0+delta*smooth(-1.9,1.95,s.d);
-      const end=unit;
-      const span=Math.abs(end-start);
-      if(span>0.0001 && energy>0){
-        g.save();g.rotate(start);g.scale(s.direction,1);g.globalCompositeOperation='lighter';
-        // Overlapping fan layers feather the leading edge in angular space.
-        for(let m=0;m<9;m++){
-          const band=8-m;
-          const r=348-band*1.6;
-          const grd=g.createRadialGradient(0,0,0,0,0,r);
-          const opacity=energy*.022;
-          grd.addColorStop(0,'rgba(255,248,229,'+opacity*.46+')');
-          grd.addColorStop(.58,'rgba(250,242,220,'+opacity+')');
-          grd.addColorStop(.92,'rgba(238,243,255,'+opacity*.42+')');
-          grd.addColorStop(1,'rgba(255,255,255,0)');
-          g.beginPath();g.moveTo(0,0);g.arc(0,0,r,-Math.PI/2+span*m/11,-Math.PI/2+span);g.closePath();
-          g.fillStyle=grd;g.fill();
-        }
-        g.restore();
-      }
-      const tail=1-smooth(-.35,7.2,s.d);
-      const wake=smooth(-2.9,-1.75,s.d);
-      // Long, separated filaments appear only during the hand-off.
-      tick(g,a0,1,349,.46*tail*wake,1.08);
-      tick(g,a0+.035*delta,2,348,.23*tail*wake,1);
-      tick(g,a0+delta*smooth(-2.14,-.07,s.d)*.66,1,344,.64*tail*wake,1.05);
-      tick(g,a0+delta*smooth(-2.34,-.36,s.d)*.94,0,351,.40*tail*wake,1.03);
-      if(s.d<.25)tick(g,unit,0,351,.73*energy,1.3);
-    }
-    // Resting needle is deliberately hair-thin. A strong physical ray
-    // or specular edge needs less artificial light than dark timber.
-    const fine=[.28,.25,.10,.15,.23,.29,.23,.39,.53,.14,.19,.14,.32,.61,.25,.27,.23,.28,.08,.43,.36,.28,.44,.25];
-    const weight=mix(fine[s.from],fine[s.next],s.light);
-    const tip=point(unit,349);
-    const thread=g.createLinearGradient(0,0,...tip);
-    const alpha=weight+(.98-weight)*energy;
-    thread.addColorStop(0,'rgba(255,255,249,'+alpha+')');
-    thread.addColorStop(.7,'rgba(255,255,250,'+alpha*.93+')');
-    thread.addColorStop(1,'rgba(255,255,255,'+alpha*.73+')');
-    stroke(g,0,0,...tip,thread,1.02+.45*energy);
-    const pulse=Math.exp(-Math.pow((s.dt-1.4)/2.42,2))*(s.moving?1:0);
-    haze(g,0,0,17+pulse*34,'255,238,200',.26+pulse*.21);
-    if(pulse>.01)circle(g,0,0,4+19*pulse,'rgba(255,251,234,'+pulse*.23+')');
+    haze(g,0,0,17+energy*10,'255,238,200',.26+energy*.06);
     g.beginPath();g.arc(0,0,4.8,0,tau);g.lineWidth=1.1;g.strokeStyle='rgba(255,255,252,.84)';g.stroke();
     circle(g,0,0,2.5,'rgba(255,255,243,.97)');
     g.restore();
@@ -176,11 +128,15 @@
       const f=.52-.46*Math.cos(p*tau);
       haze(g,0,0,i===11?121:47,'255,187,85',f*.105);
     }else if(i===18){
+      // The lake begins below y=180 in this scene (720 in the source photo).
+      // Keep the moving moon reflection strictly below the shoreline, in the
+      // same native coordinates and zoom transform as the image.
+      g.beginPath();g.rect(-width/2,184,width,height/2-184);g.clip();
       // Broken narrow highlights through the reflected moon.
       for(let j=0;j<37;j++){
         const y=143+j*10+seed(j)*4;
         const w=4+seed(54+j)*29, x=(seed(j)-.5)*32+4*Math.sin(15*t+j);
-        const a=(.5+.5*Math.sin(t*10+j*4))*.16;
+        const a=(.5+.5*Math.sin(t*10+j*4))*.16*smooth(184,214,y);
         stroke(g,x-w,y,x+w,y,'rgba(254,210,150,'+a+')',.5+seed(j+90)*2);
       }
     }else if(i===21){
@@ -189,27 +145,42 @@
     g.restore();
   }
 
-  function landscape(g,img,i,t,opacity){
-    const phase=.5-.5*Math.cos(t*.64+i*.41+1.42);
+  function zoomFor(i,t){
     const speed=i===23?.024:i===11?.041:i===10?.021:.031;
-    const zoom=1.003+speed*(.45+.30*Math.sin(t*.13));
-    g.save();g.scale(zoom,zoom);g.globalAlpha=opacity;
-    g.drawImage(img,-width/2,-height/2,width,height);
-    nature(g,i,phase,t);g.restore();
+    return 1.003+speed*(.45+.30*Math.sin(t*.13));
   }
-  function draw(g,imgA,imgB,from,next,direction,progress,t,label){
-    const moving=direction!==0, fast=next>=17;
-    // Same sweep, pulse, exposure hand-off and angular trail curves, mirrored on left steps.
-    const d=moving?mix(-3.25,8.45,progress):100,dt=d*(fast?.67:1);
-    const light=moving?smooth(-2.22,-.72,d):1, hand=from+direction*smooth(-2.85,-.18,d);
-    const cross=moving?smooth(fast?-.94:-.82,fast?1:.74,dt):1;
-    const s={from,next,direction,moving,d,dt,light,hand,ink:1,label};
+  function atmosphere(g,i,t,opacity){
+    const phase=.5-.5*Math.cos(t*.64+i*.41+1.42);
+    g.save();g.scale(zoomFor(i,t),zoomFor(i,t));
+    g.globalAlpha=opacity;nature(g,i,phase,t);g.restore();
+  }
+  function landscape(g,img,i,t,opacity){
+    g.save();g.scale(zoomFor(i,t),zoomFor(i,t));g.globalAlpha=opacity;
+    g.drawImage(img,-width/2,-height/2,width,height);g.restore();
+    atmosphere(g,i,t,opacity);
+  }
+  function air(g,from,next,cross,t){
+    g.save();g.setTransform(g.canvas.width/width,0,0,g.canvas.height/height,0,0);
+    g.clearRect(0,0,width,height);g.translate(width/2,height/2);
+    if(cross<1)atmosphere(g,from,t,1-cross);
+    if(cross>0)atmosphere(g,next,t,cross);
+    g.restore();
+  }
+  function draw(g,imgA,imgB,from,next,direction,progress,t,label,speed=0,composite){
+    const moving=direction!==0;
+    const light=moving?smooth(.38,.82,progress):1;
+    const hand=from+direction*progress;
+    const cross=moving?smooth(.28,.78,progress):1;
+    const s={from,next,moving,progress,light,hand,speed,ink:1,label};
     g.save();g.setTransform(g.canvas.width/width,0,0,g.canvas.height/height,0,0);
     g.globalCompositeOperation='source-over';g.globalAlpha=1;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-    g.translate(width/2,height/2);
-    if(cross<1)landscape(g,imgA,from,t,1);
-    if(cross>0)landscape(g,imgB,next,t,cross);
-    drawLabels(g,s);sweep(g,s);g.restore();
+    g.clearRect(0,0,width,height);g.translate(width/2,height/2);
+    if(composite)composite(imgA,imgB,from,next,cross,t);
+    else{
+      if(cross<1)landscape(g,imgA,from,t,1);
+      if(cross>0)landscape(g,imgB,next,t,cross);
+    }
+    drawLabels(g,s);centrePin(g,s);g.restore();
   }
-  window.SolarClock={width,height,names,draw};
+  window.SolarClock={width,height,names,draw,zoomFor,air};
 })();
