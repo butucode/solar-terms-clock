@@ -9,8 +9,10 @@ body{background:#000;color:var(--paper);font:14px/1.4 "Segoe UI","Microsoft YaHe
 noscript{position:fixed;inset:0;display:grid;place-items:center;background:#000}
 [hidden]{display:none!important}
 #hud{position:absolute;left:0;right:0;bottom:0;padding:70px var(--pad) var(--bottom);background:linear-gradient(0deg,rgba(0,0,0,.79),rgba(0,0,0,.4) 56%,transparent);transition:opacity .45s;pointer-events:none}
-body.quiet #hud:not(:has(:focus-visible)){opacity:0}
-body.quiet #hud:not(:has(:focus-visible)) :is(#bar,#rail){pointer-events:none}
+body.quiet #hud{opacity:0}
+body.quiet #hud :is(#bar,#rail){pointer-events:none}
+body.quiet #hud:has(:focus-visible){opacity:1}
+body.quiet #hud:has(:focus-visible) :is(#bar,#rail){pointer-events:auto}
 body.quiet #film{cursor:none}
 #bar,#rail{pointer-events:auto}
 #bar{display:flex;align-items:center;gap:clamp(4px,1vw,18px)}
@@ -20,41 +22,47 @@ button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-o
 svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px;letter-spacing:.05em;white-space:pre}
 .gap{flex:1}
+/* Opening choice. Only the native buttons receive activation, with no
+   hover-driven layout changes before a touch becomes a click. */
 #soundPrompt{
-  position:absolute;top:max(env(safe-area-inset-top),clamp(6px,8vh - 34px,40px));left:50%;
-  transform:translateX(-50%);display:flex;align-items:center;justify-content:center;
-  gap:10px;padding:5px 15px 5px 20px;width:max-content;max-width:calc(100% - 2*var(--pad));
-  background:rgba(7,15,21,.84);border:1px solid #e8cea032;border-radius:30px;
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  box-shadow:0 4px 22px #0002;font-size:13px;white-space:nowrap
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-end;gap:3px;
+  padding-bottom:var(--bottom);
+  padding-bottom:max(env(safe-area-inset-bottom),clamp(6px,10dvh - 60px,52px));
+  color:#f0f2ef;background:linear-gradient(0deg,#02070a96,transparent 24%);
+  text-shadow:0 1px 5px #0009
 }
-#soundTip{font:15px/1.5 var(--serif);letter-spacing:.06em;margin-right:6px}
-#soundPrompt button{min-height:38px;letter-spacing:.04em;opacity:1}
-#enableSound{gap:6px;color:#251e13;background:var(--gold);padding:0 15px;border-radius:24px;font-weight:600}
-#enableSound:hover,#enableSound:focus-visible{background:#f6e4bf}
-#keepMuted{padding:0 5px;color:var(--dim)}
-#keepMuted:hover,#keepMuted:focus-visible{color:var(--paper)}
-@media(max-width:480px),(max-height:540px) and (orientation:landscape){
-  #soundPrompt{flex-wrap:wrap;gap:6px 12px;padding:12px 14px 9px;width:245px;border-radius:18px}
-  #soundPrompt button{min-height:42px}
-  #soundTip{width:100%;margin:0;text-align:center;font-size:14px}
+#soundTip{color:#d8e3e1b8;font:13px/1.5 var(--serif);letter-spacing:.14em;text-align:center}
+#soundTip span{display:inline-block}
+#soundChoices{display:flex;align-items:center;position:relative;gap:24px}
+#soundChoices::before{content:"";position:absolute;left:50%;width:1px;height:13px;background:#e3efef44}
+#soundChoices button{
+  min-height:46px;padding:0 10px;gap:9px;color:inherit;opacity:.92;
+  font:16px/1.4 var(--serif);letter-spacing:.13em;text-shadow:inherit
 }
-@media(max-width:480px) and (max-height:620px) and (orientation:portrait){
-  #soundPrompt{padding-block:5px;gap:3px 12px}
+#soundChoices svg{stroke-width:1.35}
+#soundChoices button:focus-visible{outline:1px solid #e3efefa6;outline-offset:0}
+#soundChoices button:disabled{opacity:.42;cursor:wait}
+@media(hover:hover) and (pointer:fine){
+  #soundChoices button:enabled:hover{opacity:1;text-shadow:0 0 11px #eafaff99}
 }
-@media(max-height:540px) and (orientation:landscape){
-  #soundPrompt{left:var(--pad);transform:none;top:max(env(safe-area-inset-top),12px)}
+@media(max-aspect-ratio:3/4){
+  #soundPrompt{padding-bottom:max(env(safe-area-inset-bottom),clamp(4px,45dvh - 41.5vw - 65px,14dvh))}
 }
-@media(max-height:540px) and (orientation:landscape) and (max-width:800px){
-  #soundPrompt{width:clamp(124px,22vw,154px);padding:9px 4px 3px;gap:1px}
-  #soundTip{white-space:normal;font-size:13px;max-width:8.7em;margin-bottom:6px}
-  #soundPrompt button{min-height:38px}
+@media(max-height:620px) and (min-aspect-ratio:3/4){
+  #soundPrompt{padding-bottom:max(4px,env(safe-area-inset-bottom));gap:0}
+  #soundTip{font-size:12px}
+  #soundChoices button{min-height:44px;font-size:15px}
 }
-@media(max-width:480px) and (max-height:580px) and (orientation:portrait) and (min-aspect-ratio:3/4){
-  #soundPrompt{width:calc(100% - 16px);flex-wrap:nowrap;padding:4px 6px;gap:6px}
-  #soundTip{white-space:normal;font-size:12px;max-width:8.7em}
-  #soundPrompt button{font-size:12px;min-height:36px}
-  #enableSound{padding:0 9px}
+@media(max-height:560px) and (min-aspect-ratio:4/5){
+  #soundTip{position:absolute;top:max(12px,env(safe-area-inset-top))}
+}
+@media(max-height:620px) and (min-aspect-ratio:3/2){
+  #soundPrompt{align-items:flex-start;justify-content:center;padding:0 0 0 var(--pad);background:none}
+  #soundTip,#soundChoices{width:clamp(120px,22vw,210px)}
+  #soundTip{position:static;letter-spacing:.08em;margin-bottom:5px}
+  #soundChoices{flex-direction:column;gap:0}
+  #soundChoices::before{width:34px;height:1px;left:calc(50% - 17px);top:50%}
 }
 #catalogue{gap:6px;white-space:nowrap;font:16px var(--serif);letter-spacing:.13em}
 #catalogue[aria-expanded=true] svg{transform:rotate(180deg)}

@@ -3,9 +3,7 @@
   const $ = id => document.getElementById(id);
   const C = window.SolarClock, ctx=$('film').getContext('2d',{alpha:false});
   const music=$('music'), chapters=$('chapters');
-  const soundPrompt=$('soundPrompt'), soundTip=$('soundTip');
-  const soundKey='solar-terms-clock.playback.sound';
-  const soundHint=soundTip.textContent;
+  const soundPrompt=$('soundPrompt'), hud=$('hud');
   const pics=[],settings={label:SolarLayout.label,needle:false};
   const arm=$('hand');
   const layer=$('labels');
@@ -106,7 +104,11 @@
   function draw(f){
     frame=Math.min(C.count-1,Math.max(0,f));
     prepare(frame);
-    const s=C.draw(ctx,pics,frame,settings);alignHand(s);
+    // Frame zero is black. Show a still of the first term while the real
+    // timeline, audio and seek position remain at zero until the user chooses.
+    const poster=!soundPrompt.hidden && frame===0;
+    const s=C.draw(ctx,pics,poster?C.hold[0]:frame,settings);
+    alignHand(s);
     layer.style.opacity=s.ink*s.fade;
     if(s.term!==lastTerm){
       lastTerm=s.term;
@@ -134,7 +136,8 @@
     $('loop').setAttribute('aria-pressed',String(loop));
   }
   function wake(){
-    if(!ready)return;
+    // Don't change the controls between pointerdown and the choice's click.
+    if(!ready||hud.hidden)return;
     if(document.body.classList.contains('quiet')){
       document.body.classList.remove('quiet');
       updateControls();
@@ -152,49 +155,59 @@
     }else draw(f);
     raf=requestAnimationFrame(tick);
   }
-  function showSoundPrompt(message=soundHint){
-    soundTip.textContent=message;
-    soundPrompt.hidden=false;
-  }
-  function setSound(enabled){
-    soundPrompt.hidden=true;
-    try{
-      if(enabled)localStorage.setItem(soundKey,'on');
-      else localStorage.removeItem(soundKey);
-    }catch{/* Playback still works with storage disabled. */}
-    music.muted=!enabled;
-    if(playing)startMedia();
-    mediaIcons();
-  }
   function soundFailed(error){
-    usingAudio=false;resetOrigin();
-    music.muted=true;music.pause();mediaIcons();
-    showSoundPrompt(error?.name==='NotAllowedError'?soundHint:'配乐加载失败，请重试');
+    hud.hidden=true;
+    music.muted=true;
+    pause();
+    $('enableSound').disabled=false;
+    $('soundTip').textContent=error?.name==='NotAllowedError'?'请允许播放声音，或选择静音观看':'配乐加载失败，可重试或静音观看';
+    soundPrompt.hidden=false;
+    draw(frame);
   }
   async function startMedia(){
     const id=++ticket;
     usingAudio=false;resetOrigin();
-    if(music.muted){music.pause();return}
+    if(music.muted){music.pause();return true}
     try{
       if(music.error)music.load();
-      music.currentTime=frame/C.fps;
+      if(frame||music.currentTime)music.currentTime=frame/C.fps;
       // Start in the button's activation event, before yielding to any
       // asynchronous work. Mobile WebKit can otherwise require a second tap.
       await music.play();
-      if(id!==ticket||!playing)return;
+      if(id!==ticket)return false;
       if(Math.abs(music.currentTime-frame/C.fps)>.15)music.currentTime=frame/C.fps;
       usingAudio=true;
+      return true;
     }catch(error){
-      if(id===ticket&&playing)soundFailed(error);
+      if(id===ticket)soundFailed(error);
+      return false;
     }
   }
   music.addEventListener('error',()=>{if(usingAudio)soundFailed(music.error)});
-  function play(quiet=false){
-    if(!ready||playing)return;
-    if(frame>=C.count-1)draw(0);
-    playing=true;startMedia();mediaIcons();
-    if(!quiet)wake();
+  async function chooseSound(enabled){
+    if(!ready||soundPrompt.hidden)return;
+    music.muted=!enabled;
+    // Call play() in this click. Keep the poster still while audio buffers.
+    // The silent choice can supersede a pending audio request.
+    if(enabled){
+      $('enableSound').disabled=true;
+      $('soundTip').textContent='正在载入配乐…';
+    }
+    const startedMedia=await startMedia();
+    if(!startedMedia)return;
+    soundPrompt.hidden=true;
+    hud.hidden=false;
+    document.body.classList.add('quiet');
+    draw(frame);
+    playing=true;mediaIcons();
     raf=requestAnimationFrame(tick);
+  }
+  function play(){
+    if(!ready||playing||hud.hidden)return;
+    if(frame>=C.count-1)draw(0);
+    playing=true;mediaIcons();wake();
+    raf=requestAnimationFrame(tick);
+    startMedia();
   }
   function pause(){
     ticket++;cancelAnimationFrame(raf);music.pause();playing=false;usingAudio=false;
@@ -246,13 +259,13 @@
   $('next').onclick=()=>{closeMenu(false);jump(1)};
   $('catalogue').onclick=toggleMenu;
   $('loop').onclick=()=>{loop=!loop;mediaIcons();wake()};
-  $('enableSound').onclick=()=>{
-    closeMenu(false);
-    setSound(true);
-    if(!playing)play();
+  $('enableSound').onclick=()=>chooseSound(true);
+  $('keepMuted').onclick=()=>chooseSound(false);
+  $('volume').onclick=()=>{
+    music.muted=!music.muted;
+    if(playing)startMedia();
+    mediaIcons();wake();
   };
-  $('keepMuted').onclick=()=>setSound(false);
-  $('volume').onclick=()=>{setSound(music.muted);wake()};
   $('expand').onclick=async()=>{
     try{
       if(document.fullscreenElement)await document.exitFullscreen();
@@ -276,13 +289,12 @@
     $('hint').style.left=Math.min(r.width-31,Math.max(31,x))+'px';$('hint').hidden=false;
   };
   $('seek').onpointerleave=()=>{$('hint').hidden=true};
-  window.addEventListener('pointermove',wake);
+  window.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')wake(e)});
   window.addEventListener('pointerdown',wake);
   window.addEventListener('keydown',e=>{
-    if(!ready||e.ctrlKey||e.metaKey||e.altKey)return;
-    if(e.code==='Space'&&e.target.tagName==='BUTTON'&&(!chapters.hidden||soundPrompt.contains(e.target)))return;
+    if(!ready||hud.hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(e.code==='Space'&&e.target.tagName==='BUTTON'&&!chapters.hidden)return;
     const key=e.key.toLowerCase();
-    if(key==='escape'&&chapters.hidden&&!soundPrompt.hidden){setSound(false);return}
     const actions={' ':toggle,arrowleft:()=>jump(-1),arrowright:()=>jump(1),f:()=>$('expand').click(),
       m:()=>$('volume').click(),j:toggleMenu,l:()=>$('loop').click(),escape:()=>closeMenu(),
       home:()=>move(0),end:()=>{pause();move(C.count-1)},
@@ -329,12 +341,12 @@
       C.draw(ctx,pics,at,settings);
       await new Promise(requestAnimationFrame);
     }
-    draw(0);
-    $('loading').hidden=true;
     music.muted=true;
-    try{music.muted=localStorage.getItem(soundKey)!=='on'}catch{/* Ask on this visit. */}
-    if(music.muted)showSoundPrompt();
-    ready=true;play(true);
+    soundPrompt.hidden=false;
+    draw(0);
+    mediaIcons();
+    ready=true;
+    $('loading').hidden=true;
   }
   init().catch(e=>{$('loading').textContent='画面载入失败 · '+e.message;console.error(e)});
 })();
