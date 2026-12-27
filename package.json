@@ -1,0 +1,18 @@
+{
+  "name": "solar-terms-clock",
+  "private": true,
+  "version": "1.0.0",
+  "description": "二十四节气 · 自然之钟",
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "plates": "node tools/plates.cjs",
+    "variants": "node tools/variants.cjs",
+    "test": "node --test tools/timeline.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1"
+  }
+}

@@ -57,6 +57,32 @@
 
 assets/switch.wav 为「小钟稳拨一格」的微调版本：基于 BMacZero / Brian MacIntosh 的 [Clock Wind Sounds](https://opengameart.org/content/clock-wind-sounds)（[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)），原始文件 [SingleWind3.wav](https://opengameart.org/sites/default/files/singlewind3.wav)。真实的小钟中等力度上弦一格录音，先裁切、滤波和调音形成入选 I 音效，再由 Codex 微调，当前采用用户确认的微调版本。交互版无背景音乐、切换音效不循环播放。
 
+## 原始素材与重制工具
+
+- [assets/source/](assets/source/)：24 张原始 PNG 底图，按 01–24 编号。
+- [素材说明与重制提示词](docs/素材说明.md)：共用生图提示词、逐景构图及素材来源。
+- `tools/plates.cjs`：从底图按表盘轴心、主线方向与取景参数重建 1080p / 4K 无损 WebP，再同步生成轻量预览与背景图。
+- `tools/detail.cjs`：Lanczos 重采样、纹理增强与低通缩小算法。
+- `tools/variants.cjs`：仅从现有 1080p 定稿重建 960×540 预览和 480×270 背景图。
+
+网页直接打开即可，不需要安装依赖或重新构建。下面的命令仅用于素材制作或开发测试。安装 Node.js 18+ 与支持 libwebp 的 FFmpeg；FFmpeg 可加入 PATH，或通过环境变量 `FFMPEG_PATH` 指定其可执行文件。随后执行：
+
+```powershell
+npm ci
+npm test
+npm start
+```
+
+`npm start` 仅监听本机 4173 端口，可访问 `http://127.0.0.1:4173/` 和 `http://127.0.0.1:4173/playback/`。
+
+如果只重制春分、立夏、芒种，替换对应编号的 PNG，必要时调整 `tools/plates.cjs` 的 `shots` 构图参数，然后执行：
+
+```powershell
+npm run plates -- 4 7 9
+```
+
+命令会更新指定编号的四套用途图像。省略编号将重建全部 24 景。若仅需从已有 1080p 定稿生成预览和背景图，则执行 `npm run variants -- 4 7 9`。**重建前请保存当前定稿，执行后对比画面再提交。** 原始 PNG 和制作文件不参与网页加载。
+
 ## 致谢与素材说明
 
 特别感谢原创作者 **[张星星（抖音主页）](https://v.douyin.com/0Zkf3HaQlQk/)**（抖音号：37499836088），提供了令人惊艳的节气钟创意，并授权本项目复刻与开源。原作的创意及相关权利归原作者所有。
