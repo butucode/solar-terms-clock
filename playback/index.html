@@ -7,10 +7,10 @@
 <title>节气钟 · 二十四节气 · 自动播放</title>
 <link rel="icon" href="../assets/mark.svg">
 <link rel="stylesheet" href="../src/dial.css?v=2">
-<link rel="stylesheet" href="src/player.css?v=2">
+<link rel="stylesheet" href="src/player.css?v=3">
 <script defer src="../src/layout.js?v=2"></script>
 <script defer src="src/clock.js"></script>
-<script defer src="src/player.js?v=2"></script>
+<script defer src="src/player.js?v=3"></script>
 </head>
 <body class="quiet">
 <main id="theatre" aria-label="节气钟">
@@ -19,6 +19,14 @@
   <div id="labels" aria-hidden="true"></div>
   <audio id="music" preload="auto" src="../assets/soundtrack.m4a"></audio>
   <div id="loading" role="status"><span>节气钟</span><i></i></div>
+  <div id="soundPrompt" role="group" aria-labelledby="soundTip" hidden>
+    <span id="soundTip" role="status">开启浏览器声音，体验更佳</span>
+    <button id="enableSound" type="button">
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>
+      开启声音
+    </button>
+    <button id="keepMuted" type="button">静音观看</button>
+  </div>
   <div id="hud">
     <div id="rail">
       <div id="track"><div id="elapsed"></div><div id="marks"></div><span></span></div>
@@ -32,7 +40,6 @@
       <output id="time"></output>
       <div class="gap"></div>
       <button id="catalogue" type="button" aria-expanded="false" aria-controls="chapters" title="节气目录 · J"><span id="current">立春</span><svg viewBox="0 0 24 24" width="14" height="14"><path d="m6 15 6-6 6 6"/></svg></button>
-      <button id="rate" type="button" aria-label="播放速度" title="切换速度 · 1 / 0.5 / 0.25">1×</button>
       <button id="loop" type="button" aria-label="循环播放" aria-pressed="true" title="循环播放 · L"></button>
       <button id="volume" type="button" aria-label="开启声音" title="切换声音 · M"></button>
       <button id="expand" type="button" aria-label="全屏" title="全屏 · F"></button>

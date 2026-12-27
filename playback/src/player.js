@@ -3,6 +3,9 @@
   const $ = id => document.getElementById(id);
   const C = window.SolarClock, ctx=$('film').getContext('2d',{alpha:false});
   const music=$('music'), chapters=$('chapters');
+  const soundPrompt=$('soundPrompt'), soundTip=$('soundTip');
+  const soundKey='solar-terms-clock.playback.sound';
+  const soundHint=soundTip.textContent;
   const pics=[],settings={label:SolarLayout.label,needle:false};
   const arm=$('hand');
   const layer=$('labels');
@@ -67,8 +70,8 @@
     $(id).innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">'+icons[name]+'</svg>';
   }
   for(const id of ['play','next','previous','loop','expand','volume'])icon(id,id);
-  const speeds=[1,.5,.25], entries=[];
-  let frame=0, playing=false, ready=false, loop=true, speed=1, frameAtStart=0, started=0,usingAudio=false;
+  const entries=[];
+  let frame=0, playing=false, ready=false, loop=true, frameAtStart=0, started=0,usingAudio=false;
   let lastTerm=-1, showTimer, dragPlay=false, resumeAfterMenu=false, ticket=0, raf=0;
   const timestamp=f=>(f/C.fps).toFixed(2).padStart(5,'0');
   function fit({units}){
@@ -81,7 +84,7 @@
   }
   // A fractional-frame timeline for one compositor-animated needle. Its
   // keyframes come from the exact same deterministic state as the landscape;
-  // any seek/pause/rate change pins or resynchronises to the existing clock.
+  // any seek or pause pins or resynchronises to the existing clock.
   let handMotion=null;
   const handValues=s=>({transform:'rotate('+s.hand*30+'deg)',opacity:C.needleStyle(s).alpha*s.ink*s.fade});
   function alignHand(s,force=false){
@@ -97,7 +100,6 @@
       if(handMotion.playState==='running')handMotion.pause();
       handMotion.currentTime=time;return;
     }
-    if(handMotion.playbackRate!==speed)handMotion.updatePlaybackRate(speed);
     if(force||handMotion.playState!=='running'||Math.abs((handMotion.currentTime??0)-time)>45)handMotion.currentTime=time;
     if(handMotion.playState!=='running'&&s.f<C.count-1)handMotion.play();
   }
@@ -130,7 +132,6 @@
     icon('volume',music.muted?'muted':'volume');
     $('volume').setAttribute('aria-label',music.muted?'开启声音':'静音');
     $('loop').setAttribute('aria-pressed',String(loop));
-    $('rate').textContent=speed+'×';
   }
   function wake(){
     if(!ready)return;
@@ -144,24 +145,50 @@
   function tick(){
     if(!playing)return;
     const f=usingAudio && !music.ended ? music.currentTime*C.fps :
-      usingAudio ? C.count : frameAtStart+(performance.now()-started)*speed*C.fps/1000;
+      usingAudio ? C.count : frameAtStart+(performance.now()-started)*C.fps/1000;
     if(f>=C.count-.01){
       if(!loop){pause();draw(C.count-1);return}
       frame=0;draw(0);startMedia();
     }else draw(f);
     raf=requestAnimationFrame(tick);
   }
-  function startMedia(){
+  function showSoundPrompt(message=soundHint){
+    soundTip.textContent=message;
+    soundPrompt.hidden=false;
+  }
+  function setSound(enabled){
+    soundPrompt.hidden=true;
+    try{
+      if(enabled)localStorage.setItem(soundKey,'on');
+      else localStorage.removeItem(soundKey);
+    }catch{/* Playback still works with storage disabled. */}
+    music.muted=!enabled;
+    if(playing)startMedia();
+    mediaIcons();
+  }
+  function soundFailed(error){
+    usingAudio=false;resetOrigin();
+    music.muted=true;music.pause();mediaIcons();
+    showSoundPrompt(error?.name==='NotAllowedError'?soundHint:'配乐加载失败，请重试');
+  }
+  async function startMedia(){
     const id=++ticket;
     usingAudio=false;resetOrigin();
-    if(music.error || music.muted) {music.pause();return}
-    music.currentTime=frame/C.fps;music.playbackRate=speed;
-    music.play().then(()=>{
-      if(id===ticket&&playing)usingAudio=true;
-    }).catch(()=>{
-      if(id===ticket){music.muted=true;mediaIcons()}
-    });
+    if(music.muted){music.pause();return}
+    try{
+      if(music.error)music.load();
+      music.currentTime=frame/C.fps;
+      // Start in the button's activation event, before yielding to any
+      // asynchronous work. Mobile WebKit can otherwise require a second tap.
+      await music.play();
+      if(id!==ticket||!playing)return;
+      if(Math.abs(music.currentTime-frame/C.fps)>.15)music.currentTime=frame/C.fps;
+      usingAudio=true;
+    }catch(error){
+      if(id===ticket&&playing)soundFailed(error);
+    }
   }
+  music.addEventListener('error',()=>{if(usingAudio)soundFailed(music.error)});
   function play(quiet=false){
     if(!ready||playing)return;
     if(frame>=C.count-1)draw(0);
@@ -219,15 +246,13 @@
   $('next').onclick=()=>{closeMenu(false);jump(1)};
   $('catalogue').onclick=toggleMenu;
   $('loop').onclick=()=>{loop=!loop;mediaIcons();wake()};
-  $('volume').onclick=()=>{
-    music.muted=!music.muted;
-    if(playing)startMedia();
-    mediaIcons();wake();
+  $('enableSound').onclick=()=>{
+    closeMenu(false);
+    setSound(true);
+    if(!playing)play();
   };
-  $('rate').onclick=()=>{
-    speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];
-    music.playbackRate=speed;resetOrigin();alignHand(C.state(frame),true);mediaIcons();wake();
-  };
+  $('keepMuted').onclick=()=>setSound(false);
+  $('volume').onclick=()=>{setSound(music.muted);wake()};
   $('expand').onclick=async()=>{
     try{
       if(document.fullscreenElement)await document.exitFullscreen();
@@ -255,8 +280,9 @@
   window.addEventListener('pointerdown',wake);
   window.addEventListener('keydown',e=>{
     if(!ready||e.ctrlKey||e.metaKey||e.altKey)return;
-    if(e.code==='Space'&&!chapters.hidden&&e.target.tagName==='BUTTON')return;
+    if(e.code==='Space'&&e.target.tagName==='BUTTON'&&(!chapters.hidden||soundPrompt.contains(e.target)))return;
     const key=e.key.toLowerCase();
+    if(key==='escape'&&chapters.hidden&&!soundPrompt.hidden){setSound(false);return}
     const actions={' ':toggle,arrowleft:()=>jump(-1),arrowright:()=>jump(1),f:()=>$('expand').click(),
       m:()=>$('volume').click(),j:toggleMenu,l:()=>$('loop').click(),escape:()=>closeMenu(),
       home:()=>move(0),end:()=>{pause();move(C.count-1)},
@@ -305,6 +331,9 @@
     }
     draw(0);
     $('loading').hidden=true;
+    music.muted=true;
+    try{music.muted=localStorage.getItem(soundKey)!=='on'}catch{/* Ask on this visit. */}
+    if(music.muted)showSoundPrompt();
     ready=true;play(true);
   }
   init().catch(e=>{$('loading').textContent='画面载入失败 · '+e.message;console.error(e)});
