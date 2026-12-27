@@ -1,0 +1,5 @@
+# Local-only authoring files; not part of the public distribution
+/assets/source/
+node_modules/
+build/
+*.log

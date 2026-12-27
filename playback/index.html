@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#040608">
+<title>节气钟 · 二十四节气 · 自动播放</title>
+<link rel="icon" href="../assets/mark.svg">
+<link rel="stylesheet" href="src/player.css">
+<script defer src="src/clock.js"></script>
+<script defer src="src/player.js"></script>
+</head>
+<body class="quiet">
+<main id="theatre" aria-label="节气钟">
+  <canvas id="film" width="1920" height="1080" role="img" aria-label="二十四节气动画"></canvas>
+  <div id="hand" aria-hidden="true"><i></i></div>
+  <div id="labels" aria-hidden="true"></div>
+  <audio id="music" preload="auto" src="../assets/soundtrack.m4a"></audio>
+  <div id="loading" role="status"><span>节气钟</span><i></i></div>
+  <div id="hud">
+    <div id="rail">
+      <div id="track"><div id="elapsed"></div><div id="marks"></div><span></span></div>
+      <input type="range" id="seek" min="0" max="646" value="0" step="1" aria-label="节气动画进度">
+      <span id="hint" hidden></span>
+    </div>
+    <div id="bar">
+      <button id="play" type="button" aria-label="播放" title="播放或暂停 · 空格"></button>
+      <button id="previous" type="button" aria-label="上一节气" title="上一节气 · 左方向键"></button>
+      <button id="next" type="button" aria-label="下一节气" title="下一节气 · 右方向键"></button>
+      <output id="time"></output>
+      <div class="gap"></div>
+      <button id="catalogue" type="button" aria-expanded="false" aria-controls="chapters" title="节气目录 · J"><span id="current">立春</span><svg viewBox="0 0 24 24" width="14" height="14"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button id="rate" type="button" aria-label="播放速度" title="切换速度 · 1 / 0.5 / 0.25">1×</button>
+      <button id="loop" type="button" aria-label="循环播放" aria-pressed="true" title="循环播放 · L"></button>
+      <button id="volume" type="button" aria-label="开启声音" title="切换声音 · M"></button>
+      <button id="expand" type="button" aria-label="全屏" title="全屏 · F"></button>
+    </div>
+  </div>
+  <section id="chapters" aria-label="节气目录" hidden></section>
+</main>
+<noscript>请启用浏览器的 JavaScript 以观看节气钟。</noscript>
+</body>
+</html>

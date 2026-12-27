@@ -1,25 +1,60 @@
-# 节气钟 · 交互版
+# 节气钟 · 二十四节气
+
+一年的二十四个节气，分两圈走过十二个方向。以原创节气钟的视觉创意为灵感，使用原生 HTML、CSS 和 JavaScript 复刻画面、光针、字光交接、场景叠化及自然光影。两个版本共用同一套定稿图像，各自独立运行。
+
+## 在线体验
+
+- [交互版](https://butucode.github.io/solar-terms-clock/)：用方向键或横向轻扫自由切换。
+- [自动播放版](https://butucode.github.io/solar-terms-clock/playback/)：按照原有时间轴连续播放，每轮约 21.57 秒，保留配乐与播放器控制。
+
+两个链接直接进入对应版本，无需经过选择页面。下载完整仓库后也可分别双击 `index.html` 和 `playback/index.html` 离线打开，无需安装依赖或构建。
+
+## 自动播放版
+
+保留原项目 647 帧、30 FPS 的镜头与音画时间轴，以及连续单针、转场和自然光影。鼠标移动或触摸画面可显示播放器控制栏；浏览器若阻止自动播放声音，可手动开启声音。
+
+| 操作 | 用途 |
+| --- | --- |
+| 点击画面或空格 | 播放、暂停 |
+| ← / → | 上一节气、下一节气 |
+| J / 节气名 | 打开节气目录 |
+| 拖动进度条 | 跳转到任意位置 |
+| 英文逗号 / 句号 | 逐帧后退 / 前进 |
+| 倍速按钮 | 1×、0.5×、0.25× |
+| M / F / L | 声音、全屏、循环 |
+| Home / End | 片头、片尾 |
+
+## 交互版
 
 直接双击 **index.html**。从立春开始，按 **←** 看上一节气，按 **→** 看下一节气；大寒与立春首尾相接。触屏上可横向轻扫。停在一景就不会自己翻页，切换才会听到一声轻柔的钟表走格声。
 
 保留原版的 24 张定稿构图、两轮十二刻度、单根连续转动的光针（无残留、无扇面）、字光交接、场景叠化及水纹、流萤、月影等细节。左右方向都支持过渡；系统「减少动态效果」时改为直接切换。声音取自公开授权的真实小钟上弦单格录音，经短裁切、轻微滤波和淡入淡出。连按时单声道播放，不会多声叠加。
 
-## 项目
+## 共享资源与项目结构
 
-- `index.html`：独立本地入口。原生 HTML、CSS 与 JavaScript；没有依赖安装、构建或联网要求。移动端可通过任意静态文件服务器访问。
+- `index.html`：交互版入口。原生 HTML、CSS 与 JavaScript；没有依赖安装、构建或联网要求。移动端可通过任意静态文件服务器访问。
 - `src/main.js`：按键、手势、资源预取、画面更新与交互声。
+- `playback/index.html`：自动播放版入口。
+- `playback/src/`：独立时间轴、自动播放控制与样式；共用根目录的图像及图标。
+- `assets/soundtrack.m4a`：自动播放版使用的既有音轨，交互版不加载。
 - `src/clock.js`：Canvas 双向转场、表盘和自然光影。
 - `src/dial.css`：响应式排版与原版的思源宋体节气字形子集（Noto Serif SC；SIL OFL 1.1 许可全文随样式保留）。
-- `assets/scenes/`、`assets/scenes-4k/`：按显示分辨率取用的 24 景 1080p 与 4K WebP，仅为当前停稳的节气下载对应清晰度。编号 01–24 按立春到大寒排序。
+- `assets/scenes/`、`assets/scenes-4k/`：按显示分辨率取用的 24 景 1080p 与 4K WebP。交互版仅为当前停稳的节气下载对应清晰度；自动播放版预载 1080p 素材以保持完整的连续时间轴。编号 01–24 按立春到大寒排序。
 - `assets/scenes-preview/`：24 张 960 × 540 轻量 WebP。首屏先显示立春，不等左右邻图；按键后优先解码前进路线，弱网或省流模式减少预取。首次停稳后渐变至高清定稿；已经加载过高清图的节气再次访问时直接恢复高清图，不再显示预览，解码期间保持原画面；宽屏且实际显示宽度超过 2304 个物理像素时直接取 4K，小屏触控设备不因高 DPR 强制下载 4K。未解码时保持画面和指针同步，不跳到错误的节气。
-- 同时最多两张预览和一张高清请求；浏览器使用普通静态文件缓存，不要求 Service Worker。直接双击与部署到 GitHub Pages 的仓库子路径共用同一入口。
+- 交互版分别限制预览图、首次高清图与已访问高清图的恢复请求；浏览器使用普通静态文件缓存，不要求 Service Worker。直接双击与部署到 GitHub Pages 的仓库子路径共用同一入口。
 - `assets/scenes-blur/`：24 张由同一高清定稿直接缩小为 480 × 270 的压缩 WebP 副本。仅在画面存在原始留空时加载，作为浏览器整屏底层图片并施加 CSS 高斯模糊；只在高清图与底图真正相接的边沿做窄幅渐变融合；中部清晰，表盘与指针不受影响，16:9 无留空时不开底层。
 - `assets/mark.svg`：原项目图标。
 
-画面资产从原项目 `solar-terms-clock` 的定稿直接复用，未重新生图：雨水来自用户提供的图片，清明基于用户的木舟图扩展，其余 22 景来自原项目记录的生成作品。此目录独立运行，不修改也不依赖原项目。
+画面资产从原项目 `solar-terms-clock` 的定稿直接复用，未重新生图：雨水来自用户提供的图片，清明基于用户的木舟图扩展，其余 22 景来自原项目记录的生成作品。合并后两种网页入口共用上述定稿，不依赖原项目目录。
 
 交互声设计曾参考：[Apple · Designing Sound (WWDC17)](https://developer.apple.com/videos/play/wwdc2017/803/) 与 [Apple · Explore immersive sound design (WWDC23)](https://developer.apple.com/videos/play/wwdc2023/10271/) 中关于轻量反馈、重复操作响度和过渡运动感的原则。本站未使用 Apple 演示中的音频。当前切换声来自下方 CC0 素材。
 
 ### 切换音效授权
 
-assets/switch.wav 为「小钟稳拨一格」的微调版本：基于 BMacZero / Brian MacIntosh 的 [Clock Wind Sounds](https://opengameart.org/content/clock-wind-sounds)（[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)），原始文件 [SingleWind3.wav](https://opengameart.org/sites/default/files/singlewind3.wav)。真实的小钟中等力度上弦一格录音，先裁切、滤波和调音形成入选 I 音效，再由 Codex 微调，当前采用用户确认的微调版本。无音乐、无循环播放。
+assets/switch.wav 为「小钟稳拨一格」的微调版本：基于 BMacZero / Brian MacIntosh 的 [Clock Wind Sounds](https://opengameart.org/content/clock-wind-sounds)（[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)），原始文件 [SingleWind3.wav](https://opengameart.org/sites/default/files/singlewind3.wav)。真实的小钟中等力度上弦一格录音，先裁切、滤波和调音形成入选 I 音效，再由 Codex 微调，当前采用用户确认的微调版本。交互版无背景音乐、切换音效不循环播放。
+
+## 致谢与素材说明
+
+特别感谢原创作者 **[张星星（抖音主页）](https://v.douyin.com/0Zkf3HaQlQk/)**（抖音号：37499836088），提供了令人惊艳的节气钟创意，并授权本项目复刻与开源。原作的创意及相关权利归原作者所有。
+
+自动播放版的音轨沿用原项目已有的音源，其原始来源暂未能追溯，不代表音轨本身已取得独立开源许可。如涉及任何版权或其他权利问题，欢迎通过 [GitHub Issues](https://github.com/butucode/solar-terms-clock/issues) 联系，我们将及时核实并删除涉及的内容。
